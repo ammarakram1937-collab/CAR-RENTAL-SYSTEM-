@@ -1,0 +1,548 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Pillar 3: Hardened Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isSignedIn() && request.auth.token.email == 'ammarakram1937@gmail.com';
+    }
+
+    function hasUserProfile() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isOwner() {
+      return isBootstrappedOwner() || (
+        isSignedIn() &&
+        hasUserProfile() &&
+        userProfile().role == 'owner' &&
+        userProfile().active == true
+      );
+    }
+
+    function isActiveStaff() {
+      return isSignedIn() &&
+        hasUserProfile() &&
+        userProfile().role == 'staff' &&
+        userProfile().active == true;
+    }
+
+    function isAuthorized() {
+      return isOwner() || isActiveStaff();
+    }
+
+    function hasPermission(perm) {
+      return isOwner() || (
+        isActiveStaff() &&
+        userProfile().permissions is map &&
+        perm in userProfile().permissions &&
+        userProfile().permissions[perm] == true
+      );
+    }
+
+    function isValidPaymentMethod(method) {
+      return method in ['Cash', 'JazzCash', 'EasyPaisa', 'Bank Transfer'];
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidPermissionsMap(p) {
+      return p is map &&
+        p.keys().hasAll([
+          'manageFleet', 'manageCustomers', 'createBookings', 'applyDiscounts',
+          'recordPayments', 'processReturns', 'manageExpenses', 'excelImportExport',
+          'viewReports', 'manageSettings'
+        ]) &&
+        p.keys().hasOnly([
+          'manageFleet', 'manageCustomers', 'createBookings', 'applyDiscounts',
+          'recordPayments', 'processReturns', 'manageExpenses', 'excelImportExport',
+          'viewReports', 'manageSettings'
+        ]) &&
+        p.manageFleet is bool &&
+        p.manageCustomers is bool &&
+        p.createBookings is bool &&
+        p.applyDiscounts is bool &&
+        p.recordPayments is bool &&
+        p.processReturns is bool &&
+        p.manageExpenses is bool &&
+        p.excelImportExport is bool &&
+        p.viewReports is bool &&
+        p.manageSettings is bool;
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'permissions', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'permissions', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['owner', 'staff', 'pending'] &&
+        data.active is bool &&
+        isValidPermissionsMap(data.permissions) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll([
+          'name', 'brand', 'model', 'year', 'registrationNumber', 'dailyRate',
+          'status', 'isArchived', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'brand', 'model', 'year', 'registrationNumber', 'colour', 'transmission',
+          'dailyRate', 'imageUrl', 'description', 'status', 'isArchived', 'createdBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 60 &&
+        data.year is int && data.year >= 1980 && data.year <= 2035 &&
+        data.registrationNumber is string && data.registrationNumber.size() >= 2 && data.registrationNumber.size() <= 32 &&
+        (!('colour' in data) || (data.colour is string && data.colour.size() <= 40)) &&
+        (!('transmission' in data) || (data.transmission is string && data.transmission.size() <= 40)) &&
+        (data.dailyRate is int || data.dailyRate is float) && data.dailyRate >= 0 && data.dailyRate <= 10000000 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.status in ['Available', 'Reserved', 'Currently Rented', 'Under Maintenance'] &&
+        data.isArchived is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'fullName', 'cnic', 'phone', 'totalBookings', 'totalBilled',
+          'totalPaid', 'outstandingBalance', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'cnic', 'phone', 'address', 'notes', 'totalBookings',
+          'totalBilled', 'totalPaid', 'outstandingBalance', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.cnic is string && data.cnic.size() >= 5 && data.cnic.size() <= 20 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24 &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.totalBookings is int && data.totalBookings >= 0 &&
+        (data.totalBilled is int || data.totalBilled is float) && data.totalBilled >= 0 &&
+        (data.totalPaid is int || data.totalPaid is float) && data.totalPaid >= 0 &&
+        (data.outstandingBalance is int || data.outstandingBalance is float) && data.outstandingBalance >= 0 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingCode', 'customerId', 'customerName', 'customerCnic', 'customerPhone',
+          'vehicleId', 'vehicleName', 'vehicleBrand', 'vehicleModel', 'vehicleRegistration',
+          'startDateTime', 'expectedReturnDateTime', 'billableDays', 'dailyRate',
+          'baseCharges', 'discountAmount', 'extraCharges', 'totalCharges',
+          'advancePaid', 'totalPaid', 'remainingBalance', 'paymentMethod',
+          'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingCode', 'customerId', 'customerName', 'customerCnic', 'customerPhone',
+          'vehicleId', 'vehicleName', 'vehicleBrand', 'vehicleModel', 'vehicleRegistration',
+          'startDateTime', 'expectedReturnDateTime', 'actualReturnDateTime', 'billableDays', 'dailyRate',
+          'baseCharges', 'discountAmount', 'discountReason', 'extraCharges', 'extraChargesReason',
+          'totalCharges', 'advancePaid', 'totalPaid', 'remainingBalance', 'paymentMethod',
+          'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.bookingCode is string && data.bookingCode.size() >= 3 && data.bookingCode.size() <= 40 &&
+        isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        data.customerCnic is string && data.customerCnic.size() >= 5 && data.customerCnic.size() <= 20 &&
+        data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 24 &&
+        isValidId(data.vehicleId) &&
+        data.vehicleName is string && data.vehicleName.size() >= 2 && data.vehicleName.size() <= 120 &&
+        data.vehicleBrand is string && data.vehicleBrand.size() >= 1 && data.vehicleBrand.size() <= 60 &&
+        data.vehicleModel is string && data.vehicleModel.size() >= 1 && data.vehicleModel.size() <= 60 &&
+        data.vehicleRegistration is string && data.vehicleRegistration.size() >= 2 && data.vehicleRegistration.size() <= 32 &&
+        data.startDateTime is string && data.startDateTime.size() >= 8 && data.startDateTime.size() <= 40 &&
+        data.expectedReturnDateTime is string && data.expectedReturnDateTime.size() >= 8 && data.expectedReturnDateTime.size() <= 40 &&
+        (!('actualReturnDateTime' in data) || (data.actualReturnDateTime is string && data.actualReturnDateTime.size() <= 40)) &&
+        (data.billableDays is int || data.billableDays is float) && data.billableDays > 0 &&
+        (data.dailyRate is int || data.dailyRate is float) && data.dailyRate >= 0 &&
+        (data.baseCharges is int || data.baseCharges is float) && data.baseCharges >= 0 &&
+        (data.discountAmount is int || data.discountAmount is float) && data.discountAmount >= 0 &&
+        (!('discountReason' in data) || (data.discountReason is string && data.discountReason.size() <= 300)) &&
+        (data.extraCharges is int || data.extraCharges is float) && data.extraCharges >= 0 &&
+        (!('extraChargesReason' in data) || (data.extraChargesReason is string && data.extraChargesReason.size() <= 300)) &&
+        (data.totalCharges is int || data.totalCharges is float) && data.totalCharges >= 0 &&
+        (data.advancePaid is int || data.advancePaid is float) && data.advancePaid >= 0 &&
+        (data.totalPaid is int || data.totalPaid is float) && data.totalPaid >= 0 &&
+        (data.remainingBalance is int || data.remainingBalance is float) && data.remainingBalance >= 0 &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        data.status in ['Reserved', 'Active', 'Returned', 'Cancelled'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'receiptCode', 'bookingId', 'bookingCode', 'customerId', 'customerName',
+          'amount', 'paymentMethod', 'paymentType', 'paidAt', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'receiptCode', 'bookingId', 'bookingCode', 'customerId', 'customerName',
+          'amount', 'paymentMethod', 'paymentType', 'notes', 'paidAt', 'createdBy', 'createdAt'
+        ]) &&
+        data.receiptCode is string && data.receiptCode.size() >= 3 && data.receiptCode.size() <= 40 &&
+        isValidId(data.bookingId) &&
+        data.bookingCode is string && data.bookingCode.size() >= 3 && data.bookingCode.size() <= 40 &&
+        isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 100000000 &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        data.paymentType in ['Advance', 'Additional', 'Final'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+        data.paidAt is string && data.paidAt.size() >= 8 && data.paidAt.size() <= 40 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVehicleReturn(data) {
+      return data.keys().hasAll([
+          'bookingId', 'bookingCode', 'vehicleId', 'vehicleRegistration',
+          'customerId', 'customerName', 'expectedReturnDateTime', 'actualReturnDateTime',
+          'isLate', 'lateHours', 'lateDaysCharged', 'lateFeeAmount', 'damageOrExtraFee',
+          'vehicleCondition', 'postReturnStatus', 'finalPaymentCollected',
+          'finalPaymentMethod', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'bookingCode', 'vehicleId', 'vehicleRegistration',
+          'customerId', 'customerName', 'expectedReturnDateTime', 'actualReturnDateTime',
+          'isLate', 'lateHours', 'lateDaysCharged', 'lateFeeAmount', 'damageOrExtraFee',
+          'damageNotes', 'vehicleCondition', 'postReturnStatus', 'finalPaymentCollected',
+          'finalPaymentMethod', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.bookingId) &&
+        data.bookingCode is string && data.bookingCode.size() >= 3 && data.bookingCode.size() <= 40 &&
+        isValidId(data.vehicleId) &&
+        data.vehicleRegistration is string && data.vehicleRegistration.size() >= 2 && data.vehicleRegistration.size() <= 32 &&
+        isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        data.expectedReturnDateTime is string && data.expectedReturnDateTime.size() >= 8 && data.expectedReturnDateTime.size() <= 40 &&
+        data.actualReturnDateTime is string && data.actualReturnDateTime.size() >= 8 && data.actualReturnDateTime.size() <= 40 &&
+        data.isLate is bool &&
+        (data.lateHours is int || data.lateHours is float) && data.lateHours >= 0 &&
+        (data.lateDaysCharged is int || data.lateDaysCharged is float) && data.lateDaysCharged >= 0 &&
+        (data.lateFeeAmount is int || data.lateFeeAmount is float) && data.lateFeeAmount >= 0 &&
+        (data.damageOrExtraFee is int || data.damageOrExtraFee is float) && data.damageOrExtraFee >= 0 &&
+        (!('damageNotes' in data) || (data.damageNotes is string && data.damageNotes.size() <= 500)) &&
+        data.vehicleCondition in ['Excellent', 'Good', 'Minor Scratches', 'Needs Maintenance'] &&
+        data.postReturnStatus in ['Available', 'Under Maintenance'] &&
+        (data.finalPaymentCollected is int || data.finalPaymentCollected is float) && data.finalPaymentCollected >= 0 &&
+        isValidPaymentMethod(data.finalPaymentMethod) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['title', 'category', 'amount', 'expenseDate', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['title', 'category', 'amount', 'expenseDate', 'vehicleId', 'vehicleLabel', 'notes', 'createdBy', 'createdAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.category in ['Vehicle Maintenance', 'Repairs', 'Fuel', 'Insurance', 'Registration', 'Office Expenses', 'Other'] &&
+        (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 100000000 &&
+        data.expenseDate is string && data.expenseDate.size() >= 8 && data.expenseDate.size() <= 40 &&
+        (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
+        (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 140)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdAt']) &&
+        data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 60 &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBusinessSettings(data) {
+      return data.keys().hasAll([
+          'companyName', 'phone', 'address', 'lateReturnGraceMinutes',
+          'lateFeeMode', 'lateHourlyRatePercent', 'agreementTerms', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyName', 'tagline', 'phone', 'secondaryPhone', 'email', 'address',
+          'city', 'ntnNumber', 'lateReturnGraceMinutes', 'lateFeeMode',
+          'lateHourlyRatePercent', 'agreementTerms', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 40 &&
+        (!('secondaryPhone' in data) || (data.secondaryPhone is string && data.secondaryPhone.size() <= 40)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 300 &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        (!('ntnNumber' in data) || (data.ntnNumber is string && data.ntnNumber.size() <= 40)) &&
+        data.lateReturnGraceMinutes is int && data.lateReturnGraceMinutes >= 0 && data.lateReturnGraceMinutes <= 1440 &&
+        data.lateFeeMode in ['hourly', 'daily'] &&
+        (data.lateHourlyRatePercent is int || data.lateHourlyRatePercent is float) && data.lateHourlyRatePercent >= 0 && data.lateHourlyRatePercent <= 200 &&
+        data.agreementTerms is string && data.agreementTerms.size() >= 10 && data.agreementTerms.size() <= 4000 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return data.keys().hasAll(['seq', 'updatedAt']) &&
+        data.keys().hasOnly(['seq', 'updatedAt']) &&
+        data.seq is int && data.seq >= 1 && data.seq <= 100000000 &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOwner());
+      allow list: if isOwner();
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isBootstrappedOwner() && incoming().role == 'owner' && incoming().active == true) ||
+          (!isBootstrappedOwner() && incoming().role == 'pending' && incoming().active == false)
+        );
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'permissions', 'displayName', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) && incoming().role == existing().role && incoming().active == existing().active && incoming().permissions == existing().permissions)
+        );
+
+      allow delete: if false;
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if isAuthorized() && isValidId(vehicleId);
+      allow list: if isAuthorized();
+
+      allow create: if hasPermission('manageFleet') && isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAuthorized() && isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (hasPermission('manageFleet') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'brand', 'model', 'year', 'registrationNumber', 'colour', 'transmission',
+            'dailyRate', 'imageUrl', 'description', 'status', 'isArchived', 'updatedAt'
+          ])) ||
+          ((hasPermission('createBookings') || hasPermission('processReturns')) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    match /customers/{customerId} {
+      allow get: if isAuthorized() && isValidId(customerId);
+      allow list: if isAuthorized();
+
+      allow create: if (hasPermission('manageCustomers') || hasPermission('createBookings') || hasPermission('excelImportExport')) &&
+        isValidId(customerId) &&
+        isValidCustomer(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAuthorized() && isValidId(customerId) &&
+        isValidCustomer(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (hasPermission('manageCustomers') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'cnic', 'phone', 'address', 'notes',
+            'totalBookings', 'totalBilled', 'totalPaid', 'outstandingBalance', 'updatedAt'
+          ])) ||
+          ((hasPermission('createBookings') || hasPermission('recordPayments') || hasPermission('processReturns')) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalBookings', 'totalBilled', 'totalPaid', 'outstandingBalance', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if false;
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isAuthorized() && isValidId(bookingId);
+      allow list: if isAuthorized();
+
+      allow create: if (hasPermission('createBookings') || hasPermission('excelImportExport')) &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)) &&
+        existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId));
+
+      allow update: if isAuthorized() && isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().bookingCode == existing().bookingCode &&
+        incoming().customerId == existing().customerId &&
+        incoming().vehicleId == existing().vehicleId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status in ['Reserved', 'Active'] || isOwner()) &&
+        (
+          isOwner() ||
+          (hasPermission('recordPayments') && incoming().diff(existing()).affectedKeys().hasOnly(['totalPaid', 'remainingBalance', 'updatedAt'])) ||
+          (hasPermission('processReturns') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'actualReturnDateTime', 'extraCharges', 'extraChargesReason', 'totalCharges',
+            'totalPaid', 'remainingBalance', 'status', 'updatedAt'
+          ])) ||
+          (hasPermission('createBookings') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isAuthorized() && isValidId(paymentId);
+      allow list: if isAuthorized();
+
+      allow create: if (hasPermission('recordPayments') || hasPermission('createBookings') || hasPermission('processReturns') || hasPermission('excelImportExport')) &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+        existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId));
+
+      // Append-only financial ledger: never overwrite or delete payment records
+      allow update, delete: if false;
+    }
+
+    match /vehicle_returns/{returnId} {
+      allow get: if isAuthorized() && isValidId(returnId);
+      allow list: if isAuthorized();
+
+      allow create: if hasPermission('processReturns') &&
+        isValidId(returnId) &&
+        isValidVehicleReturn(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+        existsAfter(/databases/$(database)/documents/vehicles/$(incoming().vehicleId));
+
+      allow update, delete: if false;
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isAuthorized() && isValidId(expenseId);
+      allow list: if isAuthorized();
+
+      allow create: if hasPermission('manageExpenses') &&
+        isValidId(expenseId) &&
+        isValidExpense(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isOwner() &&
+        isValidId(expenseId) &&
+        isValidExpense(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'expenseDate', 'vehicleId', 'vehicleLabel', 'notes']);
+
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isOwner() && isValidId(logId);
+      allow list: if isOwner();
+
+      allow create: if isAuthorized() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isAuthorized() && isValidId(settingId);
+      allow list: if isAuthorized();
+
+      allow create, update: if hasPermission('manageSettings') &&
+        isValidId(settingId) &&
+        isValidBusinessSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /counters/{counterId} {
+      allow get: if isAuthorized() && isValidId(counterId);
+      allow list: if isAuthorized();
+
+      allow create: if isAuthorized() &&
+        isValidId(counterId) &&
+        isValidCounter(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAuthorized() &&
+        isValidId(counterId) &&
+        isValidCounter(incoming()) &&
+        incoming().seq > existing().seq &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+  }
+}

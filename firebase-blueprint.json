@@ -1,0 +1,254 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authorized owner or staff user profile with role-based access permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "staff", "pending"] },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "permissions", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Fleet vehicle managed by AL-MAKAH MOTORS.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "year": { "type": "integer" },
+        "registrationNumber": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "colour": { "type": "string", "maxLength": 40 },
+        "transmission": { "type": "string", "maxLength": 40 },
+        "dailyRate": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Available", "Reserved", "Currently Rented", "Under Maintenance"] },
+        "isArchived": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "brand", "model", "year", "registrationNumber", "dailyRate", "status", "isArchived", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer profile with CNIC, phone, address, and financial balance tracking.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "cnic": { "type": "string", "pattern": "^[0-9]{5}-[0-9]{7}-[0-9]$", "maxLength": 20 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "address": { "type": "string", "maxLength": 300 },
+        "totalBookings": { "type": "integer" },
+        "totalBilled": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "cnic", "phone", "totalBookings", "totalBilled", "totalPaid", "outstandingBalance", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Car rental booking record with immutable vehicle/customer snapshot and PKR totals.",
+      "type": "object",
+      "properties": {
+        "bookingCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "customerCnic": { "type": "string", "minLength": 5, "maxLength": 20 },
+        "customerPhone": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "vehicleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "vehicleName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "vehicleBrand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "vehicleModel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "vehicleRegistration": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "startDateTime": { "type": "string", "maxLength": 40 },
+        "expectedReturnDateTime": { "type": "string", "maxLength": 40 },
+        "actualReturnDateTime": { "type": "string", "maxLength": 40 },
+        "billableDays": { "type": "number" },
+        "dailyRate": { "type": "number" },
+        "baseCharges": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "discountReason": { "type": "string", "maxLength": 300 },
+        "extraCharges": { "type": "number" },
+        "extraChargesReason": { "type": "string", "maxLength": 300 },
+        "totalCharges": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "JazzCash", "EasyPaisa", "Bank Transfer"] },
+        "status": { "type": "string", "enum": ["Reserved", "Active", "Returned", "Cancelled"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingCode", "customerId", "customerName", "customerCnic", "customerPhone", "vehicleId", "vehicleName", "vehicleBrand", "vehicleModel", "vehicleRegistration", "startDateTime", "expectedReturnDateTime", "billableDays", "dailyRate", "baseCharges", "discountAmount", "extraCharges", "totalCharges", "advancePaid", "totalPaid", "remainingBalance", "paymentMethod", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Append-only PKR payment transaction linked to a booking.",
+      "type": "object",
+      "properties": {
+        "receiptCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookingCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "JazzCash", "EasyPaisa", "Bank Transfer"] },
+        "paymentType": { "type": "string", "enum": ["Advance", "Additional", "Final"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptCode", "bookingId", "bookingCode", "customerId", "customerName", "amount", "paymentMethod", "paymentType", "paidAt", "createdBy", "createdAt"]
+    },
+    "VehicleReturn": {
+      "title": "VehicleReturn",
+      "description": "Immutable vehicle return inspection and late fee settlement record.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookingCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "vehicleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "vehicleRegistration": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "expectedReturnDateTime": { "type": "string", "maxLength": 40 },
+        "actualReturnDateTime": { "type": "string", "maxLength": 40 },
+        "isLate": { "type": "boolean" },
+        "lateHours": { "type": "number" },
+        "lateDaysCharged": { "type": "number" },
+        "lateFeeAmount": { "type": "number" },
+        "damageOrExtraFee": { "type": "number" },
+        "damageNotes": { "type": "string", "maxLength": 500 },
+        "vehicleCondition": { "type": "string", "enum": ["Excellent", "Good", "Minor Scratches", "Needs Maintenance"] },
+        "postReturnStatus": { "type": "string", "enum": ["Available", "Under Maintenance"] },
+        "finalPaymentCollected": { "type": "number" },
+        "finalPaymentMethod": { "type": "string", "enum": ["Cash", "JazzCash", "EasyPaisa", "Bank Transfer"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "bookingCode", "vehicleId", "vehicleRegistration", "customerId", "customerName", "expectedReturnDateTime", "actualReturnDateTime", "isLate", "lateHours", "lateDaysCharged", "lateFeeAmount", "damageOrExtraFee", "vehicleCondition", "postReturnStatus", "finalPaymentCollected", "finalPaymentMethod", "createdBy", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Business and vehicle operating expense in PKR.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Vehicle Maintenance", "Repairs", "Fuel", "Insurance", "Registration", "Office Expenses", "Other"] },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "maxLength": 40 },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "vehicleLabel": { "type": "string", "maxLength": 140 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "expenseDate", "createdBy", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and financial audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Company profile, contact info, late fee rules, and rental agreement terms.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "secondaryPhone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "ntnNumber": { "type": "string", "maxLength": 40 },
+        "lateReturnGraceMinutes": { "type": "integer" },
+        "lateFeeMode": { "type": "string", "enum": ["hourly", "daily"] },
+        "lateHourlyRatePercent": { "type": "number" },
+        "agreementTerms": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "phone", "address", "lateReturnGraceMinutes", "lateFeeMode", "lateHourlyRatePercent", "agreementTerms", "updatedBy", "updatedAt"]
+    },
+    "Counter": {
+      "title": "Counter",
+      "description": "Atomic sequence counter for unique booking and receipt codes.",
+      "type": "object",
+      "properties": {
+        "seq": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seq", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts and role permissions for AL-MAKAH MOTORS."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Fleet vehicle inventory and live availability status."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Registered customer profiles and PKR balances."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Rental bookings with immutable snapshots and financial summary."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Append-only payment ledger linked to bookings."
+    },
+    "/vehicle_returns/{returnId}": {
+      "schema": { "$ref": "#/entities/VehicleReturn" },
+      "description": "Vehicle return inspection and late fee settlements."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Operating and vehicle expenses in PKR."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable operational audit logs."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "Configurable AL-MAKAH MOTORS business settings."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/Counter" },
+      "description": "Sequence counters for unique booking and receipt numbers."
+    }
+  }
+}
